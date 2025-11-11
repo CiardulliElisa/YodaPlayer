@@ -1,5 +1,15 @@
 #include <Arduino.h>
 #include "GameOfThrones.h"
+//#include "ImperialMarch.h"
+
+const int THRESHHOLD = 30;
+
+// Song player constants
+const int numberOfSongs = 1;
+int currentSong = 0;
+void (*songList[])(int) = { playGameOfThrones, /*playImperialMarch*/ };
+void (*resetList[])() = { resetGameOfThrones, /*playImperialMarch*/ };
+boolean playing = false;
 
 // change this to whichever pin you want to use
 int buzzer = 9;
@@ -9,6 +19,10 @@ int pinInFSRLeft = A1;
 int pinInFSRRight = A0;
 int sensorValue = 0;
 int mappedValue = 0;
+int leftValue = 0;
+int rightValue = 0;
+int prevLeftValue;
+int prevRightValue;
 
 const int WINDOW = 10;
 
@@ -39,25 +53,37 @@ void setup() {
 }
 void loop() {
   // Filter input
-  int leftValue = filterFSRInput(pinInFSRLeft, samplesLeft, currentLeft, totalLeft, averageLeft);
-  int rightValue = filterFSRInput(pinInFSRRight, samplesRight, currentRight, totalRight, averageRight);
+  leftValue = filterFSRInput(pinInFSRLeft, samplesLeft, currentLeft, totalLeft, averageLeft);
+  rightValue = filterFSRInput(pinInFSRRight, samplesRight, currentRight, totalRight, averageRight);
 
   Serial.print("Left: ");
   Serial.print(leftValue);
   Serial.print("   Right: ");
   Serial.println(rightValue);
 
-  // Add logic to pick which song to play
+  //Add logic to start music
+  play();
+  //stop();
 
-  // Play the Game Of Thrones song
-  playGameOfThrones(buzzer);
-  playImperialMarch(buzzer)
+  if (playing) {
+    songList[currentSong](buzzer);
+  }
 
-  //Add logic to stop
+  if (leftValue > THRESHHOLD && prevLeftValue <= THRESHHOLD) {
+    songForward();
+  }
+
+  if (rightValue > THRESHHOLD && prevRightValue <= THRESHHOLD) {
+    songBack();
+  }
+
+  // Update previous values
+  prevLeftValue = leftValue;
+  prevRightValue = rightValue;
   
 }
 
-int filterFSRInput(int pinInFSR, int samples[], int current, int total, int average) {
+int filterFSRInput(int pinInFSR, int samples[], int &current, int &total, int &average) {
   total = total - samples[current];
   int value = analogRead(pinInFSR);
   samples[current] = value;
@@ -69,6 +95,39 @@ int filterFSRInput(int pinInFSR, int samples[], int current, int total, int aver
   average = total / WINDOW;
   int printValue = map(average, 0, 1023, 0, 255);
   return printValue;
+}
+
+// Start the music
+void play() {
+  if(leftValue > THRESHHOLD && rightValue > THRESHHOLD && playing == false) {
+    playing = true;
+  }
+}
+
+// Stop the music
+void stop() {
+  if(leftValue > THRESHHOLD && rightValue > THRESHHOLD && playing == true) {
+    playing = false;
+    noTone(buzzer);
+  }
+}
+
+// Go forward in the playlist
+void songForward() {
+  resetList[currentSong]();
+  currentSong++;
+  if (currentSong >= numberOfSongs) {
+    currentSong = 0;
+  }
+}
+
+// Go back in the playlist
+void songBack() {
+  resetList[currentSong]();
+  currentSong--;
+  if (currentSong < 0) {
+    currentSong = numberOfSongs-1;
+  }
 }
 
   
